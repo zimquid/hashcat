@@ -293,6 +293,48 @@ static int mp_add_cs_buf (hashcat_ctx_t *hashcat_ctx, const u32 *in_buf, size_t 
   return 0;
 }
 
+// A ?1 to ?8 with nothing behind it is either a charset that was never given or one that was given as
+// an empty string, and the two need different fixes.
+
+static void mp_log_charset_undefined (hashcat_ctx_t *hashcat_ctx, const u32 idx)
+{
+  const user_options_t *user_options = hashcat_ctx->user_options;
+
+  const char *given[8] =
+  {
+    user_options->custom_charset_1,
+    user_options->custom_charset_2,
+    user_options->custom_charset_3,
+    user_options->custom_charset_4,
+    user_options->custom_charset_5,
+    user_options->custom_charset_6,
+    user_options->custom_charset_7,
+    user_options->custom_charset_8,
+  };
+
+  const char *charset = given[idx - 1];
+
+  if ((charset != NULL) && (charset[0] == 0))
+  {
+    event_log_error (hashcat_ctx, "Custom-charset %u is empty, so ?%u has no characters to try.", idx, idx);
+
+    return;
+  }
+
+  // a mask file line replaces the -1 to -8 of the command line with its own, so the fix is in the line
+
+  const mask_ctx_t *mask_ctx = hashcat_ctx->mask_ctx;
+
+  if (mask_ctx->mask_from_file == true)
+  {
+    event_log_error (hashcat_ctx, "Custom-charset %u is undefined on this mask file line. Charsets go before the mask, separated by commas, for example: ?l,?d,?1?2", idx);
+
+    return;
+  }
+
+  event_log_error (hashcat_ctx, "Custom-charset %u is undefined. Define it with -%u, for example: -%u ?l?d", idx, idx, idx);
+}
+
 static int mp_expand (hashcat_ctx_t *hashcat_ctx, const char *in_buf, size_t in_len, cs_t *mp_sys, cs_t *mp_usr, u32 mp_usr_offset, int interpret)
 {
   const hashconfig_t *hashconfig = hashcat_ctx->hashconfig;
@@ -336,28 +378,28 @@ static int mp_expand (hashcat_ctx_t *hashcat_ctx, const char *in_buf, size_t in_
                   break;
         case 'H': rc = mp_add_cs_buf (hashcat_ctx, mp_sys[7].cs_buf, mp_sys[7].cs_len, mp_usr, mp_usr_offset);
                   break;
-        case '1': if (mp_usr[0].cs_len == 0) { event_log_error (hashcat_ctx, "Custom-charset 1 is undefined."); return -1; }
+        case '1': if (mp_usr[0].cs_len == 0) { mp_log_charset_undefined (hashcat_ctx, 1); return -1; }
                   rc = mp_add_cs_buf (hashcat_ctx, mp_usr[0].cs_buf, mp_usr[0].cs_len, mp_usr, mp_usr_offset);
                   break;
-        case '2': if (mp_usr[1].cs_len == 0) { event_log_error (hashcat_ctx, "Custom-charset 2 is undefined."); return -1; }
+        case '2': if (mp_usr[1].cs_len == 0) { mp_log_charset_undefined (hashcat_ctx, 2); return -1; }
                   rc = mp_add_cs_buf (hashcat_ctx, mp_usr[1].cs_buf, mp_usr[1].cs_len, mp_usr, mp_usr_offset);
                   break;
-        case '3': if (mp_usr[2].cs_len == 0) { event_log_error (hashcat_ctx, "Custom-charset 3 is undefined."); return -1; }
+        case '3': if (mp_usr[2].cs_len == 0) { mp_log_charset_undefined (hashcat_ctx, 3); return -1; }
                   rc = mp_add_cs_buf (hashcat_ctx, mp_usr[2].cs_buf, mp_usr[2].cs_len, mp_usr, mp_usr_offset);
                   break;
-        case '4': if (mp_usr[3].cs_len == 0) { event_log_error (hashcat_ctx, "Custom-charset 4 is undefined."); return -1; }
+        case '4': if (mp_usr[3].cs_len == 0) { mp_log_charset_undefined (hashcat_ctx, 4); return -1; }
                   rc = mp_add_cs_buf (hashcat_ctx, mp_usr[3].cs_buf, mp_usr[3].cs_len, mp_usr, mp_usr_offset);
                   break;
-        case '5': if (mp_usr[4].cs_len == 0) { event_log_error (hashcat_ctx, "Custom-charset 5 is undefined."); return -1; }
+        case '5': if (mp_usr[4].cs_len == 0) { mp_log_charset_undefined (hashcat_ctx, 5); return -1; }
                   rc = mp_add_cs_buf (hashcat_ctx, mp_usr[4].cs_buf, mp_usr[4].cs_len, mp_usr, mp_usr_offset);
                   break;
-        case '6': if (mp_usr[5].cs_len == 0) { event_log_error (hashcat_ctx, "Custom-charset 6 is undefined."); return -1; }
+        case '6': if (mp_usr[5].cs_len == 0) { mp_log_charset_undefined (hashcat_ctx, 6); return -1; }
                   rc = mp_add_cs_buf (hashcat_ctx, mp_usr[5].cs_buf, mp_usr[5].cs_len, mp_usr, mp_usr_offset);
                   break;
-        case '7': if (mp_usr[6].cs_len == 0) { event_log_error (hashcat_ctx, "Custom-charset 7 is undefined."); return -1; }
+        case '7': if (mp_usr[6].cs_len == 0) { mp_log_charset_undefined (hashcat_ctx, 7); return -1; }
                   rc = mp_add_cs_buf (hashcat_ctx, mp_usr[6].cs_buf, mp_usr[6].cs_len, mp_usr, mp_usr_offset);
                   break;
-        case '8': if (mp_usr[7].cs_len == 0) { event_log_error (hashcat_ctx, "Custom-charset 8 is undefined."); return -1; }
+        case '8': if (mp_usr[7].cs_len == 0) { mp_log_charset_undefined (hashcat_ctx, 8); return -1; }
                   rc = mp_add_cs_buf (hashcat_ctx, mp_usr[7].cs_buf, mp_usr[7].cs_len, mp_usr, mp_usr_offset);
                   break;
         case '?': rc = mp_add_cs_buf (hashcat_ctx, &p0, 1, mp_usr, mp_usr_offset);
@@ -599,28 +641,28 @@ static int mp_gen_css (hashcat_ctx_t *hashcat_ctx, char *mask_buf, size_t mask_l
                   break;
         case 'H': rc = mp_add_cs_buf (hashcat_ctx, mp_sys[7].cs_buf, mp_sys[7].cs_len, css_buf, css_pos);
                   break;
-        case '1': if (mp_usr[0].cs_len == 0) { event_log_error (hashcat_ctx, "Custom-charset 1 is undefined."); return -1; }
+        case '1': if (mp_usr[0].cs_len == 0) { mp_log_charset_undefined (hashcat_ctx, 1); return -1; }
                   rc = mp_add_cs_buf (hashcat_ctx, mp_usr[0].cs_buf, mp_usr[0].cs_len, css_buf, css_pos);
                   break;
-        case '2': if (mp_usr[1].cs_len == 0) { event_log_error (hashcat_ctx, "Custom-charset 2 is undefined."); return -1; }
+        case '2': if (mp_usr[1].cs_len == 0) { mp_log_charset_undefined (hashcat_ctx, 2); return -1; }
                   rc = mp_add_cs_buf (hashcat_ctx, mp_usr[1].cs_buf, mp_usr[1].cs_len, css_buf, css_pos);
                   break;
-        case '3': if (mp_usr[2].cs_len == 0) { event_log_error (hashcat_ctx, "Custom-charset 3 is undefined."); return -1; }
+        case '3': if (mp_usr[2].cs_len == 0) { mp_log_charset_undefined (hashcat_ctx, 3); return -1; }
                   rc = mp_add_cs_buf (hashcat_ctx, mp_usr[2].cs_buf, mp_usr[2].cs_len, css_buf, css_pos);
                   break;
-        case '4': if (mp_usr[3].cs_len == 0) { event_log_error (hashcat_ctx, "Custom-charset 4 is undefined."); return -1; }
+        case '4': if (mp_usr[3].cs_len == 0) { mp_log_charset_undefined (hashcat_ctx, 4); return -1; }
                   rc = mp_add_cs_buf (hashcat_ctx, mp_usr[3].cs_buf, mp_usr[3].cs_len, css_buf, css_pos);
                   break;
-        case '5': if (mp_usr[4].cs_len == 0) { event_log_error (hashcat_ctx, "Custom-charset 5 is undefined."); return -1; }
+        case '5': if (mp_usr[4].cs_len == 0) { mp_log_charset_undefined (hashcat_ctx, 5); return -1; }
                   rc = mp_add_cs_buf (hashcat_ctx, mp_usr[4].cs_buf, mp_usr[4].cs_len, css_buf, css_pos);
                   break;
-        case '6': if (mp_usr[5].cs_len == 0) { event_log_error (hashcat_ctx, "Custom-charset 6 is undefined."); return -1; }
+        case '6': if (mp_usr[5].cs_len == 0) { mp_log_charset_undefined (hashcat_ctx, 6); return -1; }
                   rc = mp_add_cs_buf (hashcat_ctx, mp_usr[5].cs_buf, mp_usr[5].cs_len, css_buf, css_pos);
                   break;
-        case '7': if (mp_usr[6].cs_len == 0) { event_log_error (hashcat_ctx, "Custom-charset 7 is undefined."); return -1; }
+        case '7': if (mp_usr[6].cs_len == 0) { mp_log_charset_undefined (hashcat_ctx, 7); return -1; }
                   rc = mp_add_cs_buf (hashcat_ctx, mp_usr[6].cs_buf, mp_usr[6].cs_len, css_buf, css_pos);
                   break;
-        case '8': if (mp_usr[7].cs_len == 0) { event_log_error (hashcat_ctx, "Custom-charset 8 is undefined."); return -1; }
+        case '8': if (mp_usr[7].cs_len == 0) { mp_log_charset_undefined (hashcat_ctx, 8); return -1; }
                   rc = mp_add_cs_buf (hashcat_ctx, mp_usr[7].cs_buf, mp_usr[7].cs_len, css_buf, css_pos);
                   break;
         case '?': rc = mp_add_cs_buf (hashcat_ctx, &chr, 1, css_buf, css_pos);
