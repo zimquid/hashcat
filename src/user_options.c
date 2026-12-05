@@ -581,6 +581,40 @@ void user_options_benchmark_imply (hashcat_ctx_t *hashcat_ctx)
   if ((user_options->benchmark_min != BENCHMARK_MIN) || (user_options->benchmark_max != BENCHMARK_MAX)) user_options->benchmark_all = true;
 }
 
+// The attack modes whose arguments have a fixed shape, said in a line, so a run with one wordlist too
+// few learns what is missing rather than only that something is. The hash file comes first unless the
+// run only sizes or prints candidates.
+
+typedef enum attack_args
+{
+  ATTACK_ARGS_NONE    = 0,
+  ATTACK_ARGS_HASH    = 1,
+  ATTACK_ARGS_NO_HASH = 2,
+
+} attack_args_t;
+
+static void attack_args_hint (hashcat_ctx_t *hashcat_ctx, const attack_args_t attack_args)
+{
+  const user_options_t *user_options = hashcat_ctx->user_options;
+
+  const char *hash = (attack_args == ATTACK_ARGS_HASH) ? "hash.txt " : "";
+
+  switch (user_options->attack_mode)
+  {
+    case ATTACK_MODE_COMBI:
+      event_log_error (hashcat_ctx, "Attack mode 1 takes exactly two wordlists, a left one and a right one: -a 1 %sleft.txt right.txt", hash);
+      break;
+    case ATTACK_MODE_HYBRID1:
+      event_log_error (hashcat_ctx, "Attack mode 6 takes a wordlist and then a mask: -a 6 %swordlist.txt ?d?d", hash);
+      break;
+    case ATTACK_MODE_HYBRID2:
+      event_log_error (hashcat_ctx, "Attack mode 7 takes a mask and then a wordlist: -a 7 %s?d?d wordlist.txt", hash);
+      break;
+    default:
+      break;
+  }
+}
+
 int user_options_sanity (hashcat_ctx_t *hashcat_ctx)
 {
   user_options_t *user_options = hashcat_ctx->user_options;
@@ -620,6 +654,8 @@ int user_options_sanity (hashcat_ctx_t *hashcat_ctx)
   // argc / argv checks
 
   bool show_error = true;
+
+  attack_args_t attack_args = ATTACK_ARGS_NONE;
 
   if (user_options->version == true)
   {
@@ -675,6 +711,8 @@ int user_options_sanity (hashcat_ctx_t *hashcat_ctx)
   }
   else if (user_options->keyspace == true || user_options->total_candidates == true || user_options->lookup != NULL)
   {
+    attack_args = ATTACK_ARGS_NO_HASH;
+
     if (user_options->attack_mode == ATTACK_MODE_STRAIGHT)
     {
       // Several wordlists are one keyspace, so sizing a run has to accept as many of them as running it
@@ -779,6 +817,8 @@ int user_options_sanity (hashcat_ctx_t *hashcat_ctx)
   }
   else if (user_options->stdout_flag == true)
   {
+    attack_args = ATTACK_ARGS_NO_HASH;
+
     if (user_options->attack_mode == ATTACK_MODE_STRAIGHT)
     {
       // all argc possible because of stdin mode
@@ -877,6 +917,8 @@ int user_options_sanity (hashcat_ctx_t *hashcat_ctx)
   }
   else
   {
+    attack_args = ATTACK_ARGS_HASH;
+
     if (user_options->attack_mode == ATTACK_MODE_STRAIGHT)
     {
       if (user_options->hc_argc >= 1)
@@ -985,6 +1027,8 @@ int user_options_sanity (hashcat_ctx_t *hashcat_ctx)
 
   if (show_error == true)
   {
+    if ((attack_args != ATTACK_ARGS_NONE) && (user_options->hc_argc > 0)) attack_args_hint (hashcat_ctx, attack_args);
+
     usage_mini_print (user_options->hc_bin);
 
     return -1;
