@@ -30,8 +30,11 @@
 static bool printable_utf8 (const u8 *buf, const size_t len)
 {
   // there's 9 different code point types for utf8 and ...
+  //
+  // 0x7f is valid utf8 but is marked -1 here along with 0x00..0x1f, because the control characters
+  // are refused for printing anyway and that keeps the plain ascii byte down to one lookup.
 
-  const int cp_types[256] =
+  static const i8 cp_types[256] =
   {
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
@@ -40,7 +43,7 @@ static bool printable_utf8 (const u8 *buf, const size_t len)
      0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
      0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
      0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
-     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
+     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0, -1,
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
@@ -53,15 +56,17 @@ static bool printable_utf8 (const u8 *buf, const size_t len)
 
   // ... they can be directly translated into a fixed length sequence of bytes
 
-  const size_t cp_lens[9] = { 1, 2, 3, 3, 3, 3, 4, 4, 4 };
+  static const u8 cp_lens[9] = { 1, 2, 3, 3, 3, 3, 4, 4, 4 };
 
   for (size_t pos = 0; pos < len; pos++)
   {
     const u8 c0 = buf[pos];
 
-    const int cp_type = cp_types[c0];
+    const i8 cp_type = cp_types[c0];
 
     if (cp_type == -1) return false;
+
+    if (cp_type == 0) continue;
 
     // make sure to not read outside the buffer
 
@@ -71,53 +76,34 @@ static bool printable_utf8 (const u8 *buf, const size_t len)
 
     // multibyte from here
 
-    if (cp_len >= 2)
+    pos++;
+
+    const u8 c1 = buf[pos];
+
+    // U+0080..U+009F are the C1 control characters, suppressed from being printed to console
+    // taken from here: https://utf8-chartable.de/unicode-utf8-table.pl
+
+    if (c0 == 0xc2)
+    {
+      if ((c1 >= 0x80) && (c1 <= 0x9f)) return false;
+    }
+
+    switch (cp_type)
+    {
+      case 2:   if ((c1 < 0xa0) || (c1 > 0xbf)) return false; break;
+      case 4:   if ((c1 < 0x80) || (c1 > 0x9f)) return false; break;
+      case 6:   if ((c1 < 0x90) || (c1 > 0xbf)) return false; break;
+      case 8:   if ((c1 < 0x80) || (c1 > 0x8f)) return false; break;
+      default:  if ((c1 < 0x80) || (c1 > 0xbf)) return false; break;
+    }
+
+    for (size_t j = 2; j < cp_len; j++)
     {
       pos++;
 
-      const u8 c1 = buf[pos];
+      const u8 cx = buf[pos];
 
-      switch (cp_type)
-      {
-        case 2:   if ((c1 < 0xa0) || (c1 > 0xbf)) return false; break;
-        case 4:   if ((c1 < 0x80) || (c1 > 0x9f)) return false; break;
-        case 6:   if ((c1 < 0x90) || (c1 > 0xbf)) return false; break;
-        case 8:   if ((c1 < 0x80) || (c1 > 0x8f)) return false; break;
-        default:  if ((c1 < 0x80) || (c1 > 0xbf)) return false; break;
-      }
-
-      for (size_t j = 2; j < cp_len; j++)
-      {
-        pos++;
-
-        const u8 cx = buf[pos];
-
-        if ((cx < 0x80) || (cx > 0xbf)) return false;
-      }
-    }
-  }
-
-  // another round in order to suppress some handpicked control characters from being printed to console
-  // taken from here: https://utf8-chartable.de/unicode-utf8-table.pl
-  // we could inline with the above loop but this way it's easier to understand
-
-  for (size_t pos = 0; pos < len; pos++)
-  {
-    const u8 c0 = buf[pos + 0];
-
-    if (c0 <= 0x1f) return false;
-    if (c0 == 0x7f) return false;
-
-    const size_t left = len - pos;
-
-    if (left >= 2)
-    {
-      const u8 c1 = buf[pos + 1];
-
-      if (c0 == 0xc2)
-      {
-        if ((c1 >= 0x80) && (c1 <= 0x9f)) return false;
-      }
+      if ((cx < 0x80) || (cx > 0xbf)) return false;
     }
   }
 
@@ -139,22 +125,20 @@ static bool printable_ascii (const u8 *buf, const size_t len)
 
 static bool matches_separator (const u8 *buf, const size_t len, const char separator)
 {
-  for (size_t i = 0; i < len; i++)
-  {
-    const char c = (char) buf[i];
+  const bool found = (memchr (buf, (u8) separator, len) != NULL);
 
-    if (c == separator) return true;
-  }
-
-  return false;
+  return found;
 }
 
 bool is_hexify (const u8 *buf, const size_t len)
 {
   // "$HEX[]" is 6 bytes, and everything below reads as if at least that many
-  // are present: the u32 compare covers buf[0..3], then buf[4], buf[len - 1]
-  // and buf + 5 with a length of len - 6. Anything shorter reads out of bounds
-  // and underflows that last length.
+  // are present: the prefix compare covers buf[0..4], then buf[len - 1] and
+  // buf + 5 with a length of len - 6. Anything shorter reads out of bounds and
+  // underflows that last length.
+  //
+  // memcmp and not a u32 load, because buf has no alignment guarantee and the
+  // cast broke strict aliasing.
 
   if (len < 6) return false; // $HEX[] = 6
 
@@ -164,11 +148,8 @@ bool is_hexify (const u8 *buf, const size_t len)
 
   if ((len & 1) == 1) return false;
 
-  u32 *ptr = (u32 *) buf;
+  if (memcmp (buf, "$HEX[", 5) != 0) return false;
 
-  if (*ptr != 0x58454824) return false; // $HEX
-
-  if (buf[4]       != '[') return false;
   if (buf[len - 1] != ']') return false;
 
   if (is_valid_hex_string (buf + 5, len - 6) == false) return false;
@@ -220,9 +201,12 @@ bool need_hexify (const u8 *buf, const size_t len, const char separator, bool al
     }
   }
 
-  if (matches_separator (buf, len, separator) == true)
+  // Both printable checks above refuse every byte below 0x20, so a separator down there, such as
+  // the 0 that --stdout and the status screen pass, cannot be in a buffer that got this far.
+
+  if ((u8) separator >= 0x20)
   {
-    return true;
+    if (matches_separator (buf, len, separator) == true) return true;
   }
 
   // also test if the password is of the format $HEX[]:
