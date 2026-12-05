@@ -2709,7 +2709,7 @@ static void table_parse_option (option_table_t *table, option_verdict_t *v, cons
   {
     if (hc_string_is_digit (given->arg) == false)
     {
-      text_printf (&text, "--%s takes a number, '%s' is not one.", option_name (table, id), given->arg);
+      text_printf (&text, "--%s takes a whole number of 0 or more, '%s' is not one.", option_name (table, id), given->arg);
 
       verdict_refuse (v, "parse", "type", id, OPT_NONE, &text);
 
@@ -2754,7 +2754,7 @@ static void table_parse_option (option_table_t *table, option_verdict_t *v, cons
   {
     if (hc_string_is_digit (given->arg) == false)
     {
-      text_printf (&text, "--%s takes a number, '%s' is not one.", option_name (table, id), given->arg);
+      text_printf (&text, "--%s takes a whole number of 0 or more, '%s' is not one.", option_name (table, id), given->arg);
 
       verdict_refuse (v, "parse", "type", id, OPT_NONE, &text);
 
