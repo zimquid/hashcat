@@ -2519,6 +2519,26 @@ u128 user_options_extra_base_cands (hashcat_ctx_t *hashcat_ctx, const u128 base_
   return candidates;
 }
 
+// Whether an argument that is not a file reads as a mask, so a missing wordlist that was meant as a
+// mask can be pointed at the attack mode that takes one. A false positive costs a line of advice on
+// a run that fails anyway.
+
+static bool arg_looks_like_mask (const char *arg)
+{
+  const char *placeholders = "ludsahHb12345678";
+
+  for (size_t i = 0; arg[i] != 0; i++)
+  {
+    if (arg[i] != '?') continue;
+
+    if (arg[i + 1] == 0) break;
+
+    if (strchr (placeholders, arg[i + 1]) != NULL) return true;
+  }
+
+  return false;
+}
+
 int user_options_check_files (hashcat_ctx_t *hashcat_ctx)
 {
   folder_config_t      *folder_config      = hashcat_ctx->folder_config;
@@ -2719,6 +2739,12 @@ int user_options_check_files (hashcat_ctx_t *hashcat_ctx)
         const int path_errno = errno;
 
         event_log_error (hashcat_ctx, "%s: %s", wlfile, strerror (path_errno));
+
+        if ((user_options->attack_mode == ATTACK_MODE_STRAIGHT) && (arg_looks_like_mask (wlfile) == true))
+        {
+          event_log_advice (hashcat_ctx, "Attack mode 0 reads %s as a wordlist, but it looks like a mask. A mask attack is -a 3.", wlfile);
+          event_log_advice (hashcat_ctx, NULL);
+        }
 
         status_set_rc_error (hashcat_ctx, path_missing_rc (path_errno));
 
