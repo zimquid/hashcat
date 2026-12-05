@@ -2245,6 +2245,27 @@ static int mask_append (hashcat_ctx_t *hashcat_ctx, const char *mask, const char
       increment_max = MIN (increment_max, pw_max);
     }
 
+    // Nothing of this mask is left to try. Said here, where the reason is known, because the run
+    // that ends up with no mask at all only gets "Invalid mask." from the caller.
+
+    if (increment_min > increment_max)
+    {
+      if (user_options->increment_min > mask_length)
+      {
+        event_log_warning (hashcat_ctx, "Skipping mask '%s' because it is smaller than --increment-min %u.", mask, user_options->increment_min);
+      }
+      else if (increment_min > mask_length)
+      {
+        event_log_warning (hashcat_ctx, "Skipping mask '%s' because it is smaller than the minimum password length %u of this hash-mode.", mask, increment_min);
+      }
+      else
+      {
+        event_log_warning (hashcat_ctx, "Skipping mask '%s' because --increment-min %u is larger than the maximum password length.", mask, increment_min);
+      }
+
+      return 0;
+    }
+
     for (u32 increment_len = increment_min; increment_len <= increment_max; increment_len++)
     {
       // 256 usable bytes and one more for a terminator. mp_get_truncated_mask fills the usable part
