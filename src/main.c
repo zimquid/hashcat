@@ -130,9 +130,26 @@ static bool main_log_console_write (HANDLE h, const char *buf, const int len)
 
 #endif
 
+// The stream the last message without a newline went to, so the line it left open is ended on the
+// stream it was started on.
+
+static FILE *main_log_open_fp = NULL;
+
 static void main_log_clear_line (MAYBE_UNUSED const size_t prev_len, MAYBE_UNUSED FILE *fp)
 {
-  if (!is_stdout_terminal ()) return;
+  // A file or a pipe cannot have a line erased, so the line is ended instead. Without that the next
+  // message is glued on: "Initializing bridges. Please be patient...Initialized bridgesInitializing..."
+
+  if (is_stdout_terminal () == false)
+  {
+    FILE *open_fp = (main_log_open_fp != NULL) ? main_log_open_fp : fp;
+
+    fwrite (EOL, strlen (EOL), 1, open_fp);
+
+    fflush (open_fp);
+
+    return;
+  }
 
   #if defined (_WIN)
 
@@ -170,6 +187,8 @@ static void main_log (hashcat_ctx_t *hashcat_ctx, FILE *fp, const int loglevel)
   else
   {
     event_ctx->prev_len = msg_len;
+
+    main_log_open_fp = fp;
   }
 
   #if defined (_WIN)
