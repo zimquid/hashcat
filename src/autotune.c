@@ -2306,9 +2306,20 @@ static int autotune (hashcat_ctx_t *hashcat_ctx, hc_device_param_t *device_param
 
     if (getenv ("PROBE_POINT") != NULL)
     {
-      const u32 pa = (u32) atoi (getenv ("PROBE_A"));
-      const u32 pl = (u32) atoi (getenv ("PROBE_L"));
-      const u32 pt = (u32) atoi (getenv ("PROBE_T"));
+      const char *env_a = getenv ("PROBE_A");
+      const char *env_l = getenv ("PROBE_L");
+      const char *env_t = getenv ("PROBE_T");
+
+      if ((env_a == NULL) || (env_l == NULL) || (env_t == NULL))
+      {
+        event_log_error (hashcat_ctx, "PROBE_POINT requires PROBE_A, PROBE_L and PROBE_T to be set");
+
+        return -1;
+      }
+
+      const u32 pa = (u32) atoi (env_a);
+      const u32 pl = (u32) atoi (env_l);
+      const u32 pt = (u32) atoi (env_t);
 
       const double ms = try_run_times (hashcat_ctx, device_param, pa, pl, pt, 3);
 

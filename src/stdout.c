@@ -287,27 +287,31 @@ int process_stdout (hashcat_ctx_t *hashcat_ctx, hc_device_param_t *device_param,
 
     const bool l_narrow = u128_fits_u64 (l_base + pws_cnt);
 
+    const u32 l_start = device_param->kernel_params_mp_l_buf32[5];
+    const u32 r_start = device_param->kernel_params_mp_r_buf32[5];
+
+    const u32 l_stop = device_param->kernel_params_mp_l_buf32[4];
+    const u32 r_stop = device_param->kernel_params_mp_r_buf32[4];
+
+    // The left half depends only on gidvid and the right half writes below l_start, so the left
+    // half is decoded once per base word rather than once per candidate.
+
     for (u64 gidvid = 0; gidvid < pws_cnt; gidvid++)
     {
+      const u128 l_off = l_base + gidvid;
+
+      if (l_narrow == true)
+      {
+        sp_exec (u128_lo (l_off), (char *) plain_ptr + l_start, mask_ctx->root_css_buf, mask_ctx->markov_css_buf, l_start, l_start + l_stop);
+      }
+      else
+      {
+        sp_exec_u128 (l_off, (char *) plain_ptr + l_start, mask_ctx->root_css_buf, mask_ctx->markov_css_buf, l_start, l_start + l_stop);
+      }
+
       for (u32 il_pos = 0; il_pos < il_cnt; il_pos++)
       {
-        const u128 l_off = l_base + gidvid;
-        const u64  r_off = device_param->kernel_params_mp_r_buf64[3] + il_pos;
-
-        u32 l_start = device_param->kernel_params_mp_l_buf32[5];
-        u32 r_start = device_param->kernel_params_mp_r_buf32[5];
-
-        u32 l_stop = device_param->kernel_params_mp_l_buf32[4];
-        u32 r_stop = device_param->kernel_params_mp_r_buf32[4];
-
-        if (l_narrow == true)
-        {
-          sp_exec (u128_lo (l_off), (char *) plain_ptr + l_start, mask_ctx->root_css_buf, mask_ctx->markov_css_buf, l_start, l_start + l_stop);
-        }
-        else
-        {
-          sp_exec_u128 (l_off, (char *) plain_ptr + l_start, mask_ctx->root_css_buf, mask_ctx->markov_css_buf, l_start, l_start + l_stop);
-        }
+        const u64 r_off = device_param->kernel_params_mp_r_buf64[3] + il_pos;
 
         sp_exec_r (r_off, (char *) plain_ptr + r_start, mask_ctx->root_css_buf, mask_ctx->markov_css_buf, r_start, r_start + r_stop);
 
