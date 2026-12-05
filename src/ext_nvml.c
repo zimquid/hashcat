@@ -30,39 +30,46 @@ int nvml_init (void *hashcat_ctx)
 
   if (!nvml->lib)
   {
+    // The registry value can fill all 1024 bytes without a terminator, so the buffer leaves room
+    // for one and for the file name appended below.
+
+    const char *nvml_dll = "\\nvml.dll";
+
     DWORD BufferSize = 1024;
 
     DWORD Type = REG_SZ;
 
-    char *Buffer = (char *) hcmalloc (BufferSize + 1);
+    char *Buffer = (char *) hcmalloc (BufferSize + 1 + strlen (nvml_dll));
 
     HKEY hKey = 0;
 
-    if (RegOpenKeyExA (HKEY_LOCAL_MACHINE, "SOFTWARE\\NVIDIA Corporation\\Global\\NVSMI", 0, KEY_QUERY_VALUE, &hKey) == ERROR_SUCCESS)
-    {
-      if (RegQueryValueExA (hKey, "NVSMIPATH", NULL, &Type, (LPBYTE)Buffer, &BufferSize) == ERROR_SUCCESS)
-      {
-        Buffer[BufferSize] = 0;
-      }
-      else
-      {
-        //if (user_options->quiet == false)
-        //  event_log_error (hashcat_ctx, "NVML library load failed. Proceeding without NVML HWMon enabled.");
-
-        return -1;
-      }
-
-      RegCloseKey (hKey);
-    }
-    else
+    if (RegOpenKeyExA (HKEY_LOCAL_MACHINE, "SOFTWARE\\NVIDIA Corporation\\Global\\NVSMI", 0, KEY_QUERY_VALUE, &hKey) != ERROR_SUCCESS)
     {
       //if (user_options->quiet == false)
       //  event_log_error (hashcat_ctx, "NVML library load failed. Proceeding without NVML HWMon enabled.");
 
+      hcfree (Buffer);
+
       return -1;
     }
 
-    strcat (Buffer, "\\nvml.dll");
+    const LONG rc_query = RegQueryValueExA (hKey, "NVSMIPATH", NULL, &Type, (LPBYTE) Buffer, &BufferSize);
+
+    RegCloseKey (hKey);
+
+    if (rc_query != ERROR_SUCCESS)
+    {
+      //if (user_options->quiet == false)
+      //  event_log_error (hashcat_ctx, "NVML library load failed. Proceeding without NVML HWMon enabled.");
+
+      hcfree (Buffer);
+
+      return -1;
+    }
+
+    Buffer[BufferSize] = 0;
+
+    strcat (Buffer, nvml_dll);
 
     nvml->lib = hc_dlopen (Buffer);
 
@@ -87,7 +94,9 @@ int nvml_init (void *hashcat_ctx)
 
     char *nvml_winpath, *nvml_cygpath;
 
-    nvml_winpath = (char *) hcmalloc (100);
+    // one more than is read, so the path is terminated even when the value fills all 100 bytes
+
+    nvml_winpath = (char *) hcmalloc (100 + 1);
 
     hc_fread (nvml_winpath, 100, 1, &nvml_lib);
 
@@ -106,12 +115,18 @@ int nvml_init (void *hashcat_ctx)
       //if (user_options->quiet == false)
       //  event_log_error (hashcat_ctx, "Could not find NVML on this system. Proceeding without NVML HWMon enabled.");
 
+      hcfree (nvml_winpath);
+
       return -1;
     }
+
+    hcfree (nvml_winpath);
 
     strcat (nvml_cygpath, "/nvml.dll");
 
     nvml->lib = hc_dlopen (nvml_cygpath);
+
+    hcfree (nvml_cygpath);
   }
 
   #elif defined (_POSIX)
